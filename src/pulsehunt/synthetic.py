@@ -22,6 +22,26 @@ def beacon(rng: random.Random, n: int, period: float, jitter: float = 0.0,
     return times
 
 
+def multi_beat(rng: random.Random, cycles: int, period: float,
+               offsets: tuple[float, ...], wobble: float = 3.0,
+               skip: float = 0.0, extra: float = 0.0) -> list[float]:
+    """Timer-based implant that connects several times per cycle.
+
+    Cycles start on a fixed grid. Each later beat follows at its offset, give or
+    take `wobble` seconds, and is skipped with probability `skip`. With
+    probability `extra`, a cycle also has one connection at a random moment.
+    """
+    times = []
+    for cycle in range(cycles):
+        start = cycle * period + rng.uniform(0, 0.5)
+        times.append(start)
+        times += [start + offset + rng.uniform(-wobble, wobble)
+                  for offset in offsets if rng.random() >= skip]
+        if rng.random() < extra:
+            times.append(start + rng.uniform(0, period))
+    return sorted(times)
+
+
 def poisson(rng: random.Random, n: int, mean_gap: float) -> list[float]:
     """Independent random arrivals: the detector's own null model."""
     return _accumulate(rng.expovariate(1 / mean_gap) for _ in range(n))
