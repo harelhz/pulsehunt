@@ -26,7 +26,7 @@ Output, shortened:
 [BEACON] 10.0.0.14 -> 203.0.113.66:443/tcp
   rhythm    every ~53.1s (42.2-60.1s)
   coverage  89 of 89 gaps (100%) fall in that band
-  chance    p = 10^-73 if connections were random
+  chance    p = 10^-72 if connections were random
   payload   100% of connections send about 215 bytes
   service   no other host uses it in this capture
 ```
@@ -53,11 +53,15 @@ The scoring rules were fixed before each run.
 | Traffic | 16 hours, 50.8M packets | 2 hours, 38.7M packets |
 | Main control server, version 1 | missed | **found** |
 | Main control server, version 2 | **found**, but built knowing the answer | **found**, [rules published first](docs/ctu6-protocol.md) |
-| Known-normal channels flagged by version 2 | 13 of 34 | 10 of 18 |
+| Main control server, simple rule* | missed | **found** |
+| Known-normal channels flagged, version 2 | 13 of 34 | 10 of 18 |
+| Known-normal channels flagged, simple rule* | 12 of 34 | 5 of 18 |
 
-- **What works:** it finds real control channels, including one that connects
-  twice per cycle.
-- **What does not:** far too many false alarms. Normal software keeps schedules
+*Flags any channel whose waits vary little (low coefficient of variation).
+
+- **What works:** it finds the main control server in both captures, including one
+  that connects twice per cycle, which the simple rule misses.
+- **What does not:** far too many false alarms, more than the simple rule. Normal software keeps schedules
   too, and timing alone cannot tell them apart.
 
 [Full results, including simulated traffic and limitations](docs/results.md)

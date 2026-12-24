@@ -102,12 +102,15 @@ seeing these answers. A fair score needs a capture it has never seen.
 ## Version 2 on a new capture
 
 The detector and the [scoring rules](ctu6-protocol.md) were published in commit
-`d9164a1` before this capture was downloaded. It was scored once.
+`d9164a1`, before this capture was downloaded and scored once. GitHub proves the
+rules came before these results, but the download time is only our own record.
 [CTU-13 scenario 6](https://mcfp.felk.cvut.cz/publicDatasets/CTU-Malware-Capture-Botnet-47/):
 2 hours, 38.7 million packets, one machine infected with DonBot.
 
 **Main test: passed.** `147.32.84.165 -> 91.212.135.158:5678` was flagged on the
-whole capture (181 check-ins, about every 33 s) and in all five 30-minute windows.
+whole capture and in all five windows (the last covers only 9 minutes). It has
+201 connections, or 181 check-ins after merging those under 2 s apart. Most waits
+are near 33 s or 42 s.
 
 **This does not show that cycle detection helps.** Version 1 and the simple CV
 rule flagged the channel too, and version 2 found it with version 1's gap test,
@@ -124,20 +127,37 @@ flagged. The rules set 13 of 34 or a larger share as failure.
 | Unlabelled | 6,557 | 3,191 | 2,243 | 3,969 |
 | **Total alerts** | | **3,206** | **2,258** | **3,977** |
 
-Channel counts are version 2's. Version 2 raised 30% fewer alerts than version 1.
+Channel counts are version 2's. Its 30% drop in alerts comes almost entirely from
+the corrected UDP chance model and is all on unlabelled hosts. On the infected
+and normal hosts, versions 1 and 2 flag exactly the same channels.
 
 | Role, 30-minute windows | Windows | Version 2 | CV rule |
 |---|---:|---:|---:|
 | Infected host | 76 | 10 | 11 |
 | Normal hosts | 43 | 14 | 13 |
+| Normal, less reliable | 0 | 0 | 0 |
 | Unlabelled | 7,950 | 1,308 | 5,447 |
 
-- Other alerts on the infected host: three mail servers on port 25
-  (200.142.128.51, 200.142.128.100, 180.222.96.138) and DNS to 147.32.80.9.
+- Version 1 was not scored per window.
+- Other alerts on the infected host: DNS to 147.32.80.9, and unanswered
+  connection attempts to three mail servers on port 25 (200.142.128.51,
+  200.142.128.100, 180.222.96.138).
 - No other endpoint labelled as C2 had 10 check-ins.
-- Eight of the ten normal-host alerts are on one computer, 147.32.84.170. Most of
+- 14 of the 18 normal channels, and 8 of the 10 flagged, belong to one computer,
+  147.32.84.170, so this is not a general false-alarm rate. Most of
   the ten are steady polling or DNS. Three are clusters of connections about 3 s
-  apart within 18 minutes.
+  apart within 18 minutes. One (147.32.84.134 to port 993) is really a single
+  open connection; without it the figure is 9 of 17.
+
+**Bugs found by review after scoring.** They are not fixed yet, so that the
+results match the published code:
+
+- After 5 minutes of silence, an open TCP connection is counted as a new one.
+  143 of the 354 TCP alerts have fewer than 10 real connection openings.
+- The cycle test ignores the shortest gap our own processing allows, so very
+  dense random traffic can look like a cycle. No sign of this was found here.
+- One short UDP gap switches off the correction for the 30-second cutoff. At most
+  16 alerts here are in doubt.
 
 ## Results on synthetic timing
 
@@ -178,8 +198,8 @@ minimum gap its own processing creates.
 - Reported cycles may be a multiple of the true one when check-ins are skipped.
 - The synthetic figures come from simple timing models and did not predict
   performance on a real network.
-- C2 inside one long-lived connection is invisible, because only connection
-  starts are timed.
+- C2 inside one busy, long-lived connection is invisible. A quiet one is wrongly
+  split into several (see the bugs above).
 - Implants that rotate servers split their rhythm across channels.
 - At least 10 check-ins are needed, so slow beacons need long captures.
 - IP fragments after the first are ignored, and tunnels are not unpacked.
