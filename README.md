@@ -37,9 +37,10 @@ Output, shortened:
 |---|---|
 | **Read** | Decodes pcap and pcapng files from raw bytes, with no libraries |
 | **Rebuild** | Turns packets into connections, handling retries and port reuse |
-| **Detect** | Finds a narrow band holding most of the waits between connections, then tests whether chance could explain it |
+| **Detect** | Looks for one steady wait, or a repeating cycle of several, then tests whether chance could explain it |
 
-The detector is about 150 lines: [beacon.py](src/pulsehunt/beacon.py).
+The core is two short files: [beacon.py](src/pulsehunt/beacon.py) for steady waits and
+[cycle.py](src/pulsehunt/cycle.py) for cycles ([how it works](docs/v2-design.md)).
 
 ## Tested on real malware
 
@@ -47,20 +48,20 @@ I ran it on 16 hours of university traffic, 50.8 million packets, with one
 infected computer inside. I [fixed the scoring rules](docs/ctu13-protocol.md)
 before the run.
 
-- **It failed the main test.** The malware in the chart connects twice per
-  cycle, and version 1 looks for a single wait.
-- **It caught 1 of 4** labelled control channels. A common simple rule caught none.
-- **It raises too many alerts.** 15 of 34 channels on known-normal computers
-  were flagged, mostly on one machine. Some normal software is just as regular;
-  the rest passed because version 1 accepts loose rhythms.
+- **Version 1 failed the main test.** The malware in the chart connects twice per
+  cycle, and version 1 looked for a single wait. It caught 1 of 4 labelled
+  control channels.
+- **Version 2 finds it**, as a cycle of exactly 300 seconds, and catches 3 of 4.
+  It was built knowing the answer, so this is progress, not proof.
+- **It still raises too many alerts.** 13 of 34 channels on known-normal
+  computers are flagged, because normal software keeps schedules too.
 
 [Full results, including simulated traffic and limitations](docs/results.md)
 
 ## Next
 
-1. Detect repeating cycles, not only single waits.
+1. Test version 2 on a capture it has never seen, with rules published first.
 2. Rank alerts by context, such as how rare a destination is.
-3. Test version 2 on a capture it has never seen.
 
 ## Credits
 

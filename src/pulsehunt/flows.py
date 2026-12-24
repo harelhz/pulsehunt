@@ -80,7 +80,8 @@ def _starts_new(flow: Flow, packet: Packet) -> bool:
         return True
     opening = packet.flags & SYN and not packet.flags & ACK
     # A repeated SYN with the same sequence number is only a retransmission.
-    return bool(opening and (flow.closing or packet.seq != flow.seq))
+    # That includes a client retrying after the server refused with a reset.
+    return bool(opening and packet.seq != flow.seq)
 
 
 def group_conversations(flows: Iterable[Flow]) -> list[Conversation]:

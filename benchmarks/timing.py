@@ -11,8 +11,9 @@ import random
 from concurrent.futures import ProcessPoolExecutor
 from statistics import mean, pstdev
 
-from pulsehunt.beacon import Settings, find_rhythm, is_beacon, merge_bursts
-from pulsehunt.synthetic import beacon, human, poisson
+from pulsehunt.beacon import Settings, find_timing, merge_bursts
+from pulsehunt.capture import TCP
+from pulsehunt.synthetic import beacon, human, multi_beat, poisson
 
 RUNS, EVENTS = 1000, 40
 SETTINGS = Settings()
@@ -20,7 +21,7 @@ SETTINGS = Settings()
 
 def pulsehunt(times):
     events = merge_bursts(times, SETTINGS.burst_gap)
-    return is_beacon(find_rhythm(events, SETTINGS), SETTINGS)
+    return any(find_timing(events, TCP, SETTINGS))
 
 
 def variation(times):
@@ -40,6 +41,10 @@ def bursty_browsing(r):
 def with_outage(r):  # laptop asleep for eight hours in the middle
     times = beacon(r, EVENTS, 60, 0.2)
     return [t + 8 * 3600 * (i >= EVENTS // 2) for i, t in enumerate(times)]
+
+
+def double_beat(r):
+    return multi_beat(r, EVENTS // 2, 300, (37,), skip=0.1, extra=0.1)
 
 
 def series(make, seed):
@@ -62,6 +67,7 @@ def main():
     rows += [(f"Beacon: {jitter:.0%} jitter, {loss:.0%} missed", (jitter, loss))
              for loss in (0.0, 0.1, 0.2) for jitter in (0.0, 0.2, 0.5, 0.8)]
     rows.append(("Beacon: 20% jitter, one 8-hour outage", with_outage))
+    rows.append(("Beacon: two connections per 300 s cycle", double_beat))
 
     calibration = sorted(variation(t) for i, make in enumerate(
         (random_arrivals, bursty_browsing)) for t in series(make, 1000 + i))

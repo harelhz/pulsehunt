@@ -14,7 +14,7 @@ from concurrent.futures import ProcessPoolExecutor
 from ipaddress import ip_address
 from statistics import mean, pstdev
 
-from pulsehunt.beacon import Settings, detect, find_rhythm, is_beacon, merge_bursts
+from pulsehunt.beacon import Settings, detect, find_timing, merge_bursts
 from pulsehunt.capture import decode
 from pulsehunt.cli import to_dict
 from pulsehunt.flows import build_flows, group_conversations
@@ -86,7 +86,7 @@ def analyse(job):
             "name": str(conversation.channel),
             "role": ROLES.get(conversation.channel.src, "unlabelled"),
             "cv_flag": cv_flags(events),
-            "windows": {w: [is_beacon(find_rhythm(t, SETTINGS), SETTINGS), cv_flags(t)]
+            "windows": {w: [any(find_timing(t, conversation.channel.proto, SETTINGS)), cv_flags(t)]
                         for w, t in sorted(tested.items())},
             "times": events,
         })

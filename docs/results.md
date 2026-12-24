@@ -1,6 +1,6 @@
 # Full results
 
-## Results on real malware traffic
+## Version 1 on real malware traffic
 
 Tested on [CTU-13 scenario 13](https://mcfp.felk.cvut.cz/publicDatasets/CTU-Malware-Capture-Botnet-54/):
 16 hours of university traffic (50.8 million packets) including one machine
@@ -30,8 +30,26 @@ band holds 70% of them. The synthetic models never included this pattern.
   the lower). They include DNS, 10-minute polling that skips turns, and two
   bursts lasting under a minute, because there is no minimum duration.
 
-Of the unlabelled alerts, 4,209 are clients of a single UDP service. Unlabelled
-means unexplained, not benign.
+One computer, 147.32.84.229, is involved in 5,512 of all 6,944 alerts through UDP
+traffic with thousands of peers. Unlabelled means unexplained, not benign.
+
+**Two-hour windows**, as promised in the scoring rules:
+
+| Role | Windows tested | Pulsehunt flags | CV rule flags |
+|---|---:|---:|---:|
+| Infected host | 229 | 59 | 81 |
+| Normal hosts | 114 | 46 | 47 |
+| Normal, less reliable | 8 | 1 | 0 |
+| Unlabelled | 18,494 | 10,731 | 12,702 |
+
+**Other alerts on the infected host.** Besides the C2 hit there were 14: nine
+mail servers on port 25, a labelled mail proxy (212.117.171.138:65500), a
+labelled ad server (98.126.71.122:80), 184.173.217.40:443, 195.113.232.83:80
+and 65.55.72.199:443.
+
+**Bugs found by review.** Neither explains the miss. A connection retried after a
+refusal was counted as new, which changed one alert. The 30-second UDP cutoff
+could make random traffic look regular. Both are fixed in version 2.
 
 **How far to trust this.** It was not a blind test: parts of the dataset's logs
 were read while choosing the capture. 13 of the 15 flagged normal channels
@@ -50,9 +68,36 @@ had enough check-ins to test. Pulsehunt flagged one, the CV rule none:
 The one detection was narrow: 71% coverage against a 70% threshold, from a
 rhythm that covers only its last 18 minutes.
 
-Reproduce with `benchmarks/ctu13.py`, after unpacking the capture and converting
+Reproduce with `benchmarks/ctu13.py` at commit `4ad9834`, after unpacking the capture and converting
 it with `editcap -F pcap`. Data: Garcia, Sebastian. Malware Capture Facility
 Project. Retrieved from https://stratosphereips.org
+
+## Version 2 on the same capture
+
+**This is development data, not a fair test.** Version 2 was designed after
+seeing these answers. A fair score needs a capture it has never seen.
+
+| Role | Channels | Version 1 flags | Version 2 flags |
+|---|---:|---:|---:|
+| Infected host | 144 | 15 | 17 |
+| Normal hosts | 34 | 15 | 13 |
+| Normal, less reliable | 2 | 1 | 2 |
+| Unlabelled | 24,812 / 24,802 | 6,913 | 7,346 |
+
+| C2 channel | Check-ins | Version 1 | Version 2 |
+|---|---:|---|---|
+| 173.192.170.88:80 (main test) | 426 | missed | flagged, 300.0 s cycle |
+| 91.220.0.52:80 | 50 | flagged | flagged |
+| 60.190.223.75:888 | 26 | missed | missed |
+| 94.63.150.63:80 | 15 | missed | flagged, barely |
+
+- The main channel is also flagged in 7 of the 8 two-hour windows tested.
+- 94.63.150.63 only just passes: p is about 10^-6, with 15 check-ins.
+- **Total alerts rose from 6,944 to 7,378.** Cycles find more scheduled software
+  as well as more malware. Ranking by context is needed before real use.
+- Reported cycles can be a multiple of the true one: a 600 s poller that skips
+  turns shows as 1,200 s.
+- The two normal-host alerts from bursts under a minute are gone.
 
 ## Results on synthetic timing
 
@@ -70,26 +115,27 @@ channels whose gaps have a low coefficient of variation (CV).
 | Beacon: 0% jitter, 10% missed | 100.0% | 100.0% |
 | Beacon: 20% jitter, 10% missed | 100.0% | 100.0% |
 | Beacon: 50% jitter, 10% missed | 100.0% | 99.7% |
-| Beacon: 80% jitter, 10% missed | 84.6% | 97.7% |
+| Beacon: 80% jitter, 10% missed | 67.4% | 97.7% |
 | Beacon: 0% jitter, 20% missed | 100.0% | 98.0% |
 | Beacon: 20% jitter, 20% missed | 100.0% | 97.8% |
-| Beacon: 50% jitter, 20% missed | 100.0% | 96.5% |
-| Beacon: 80% jitter, 20% missed | 39.7% | 85.4% |
+| Beacon: 50% jitter, 20% missed | 99.8% | 96.5% |
+| Beacon: 80% jitter, 20% missed | 23.8% | 85.4% |
 | Beacon: 20% jitter, one 8-hour outage | 100.0% | 0.0% |
+| Beacon: two connections per 300 s cycle | 100.0% | 0.0% |
 
 1,000 runs per row, 40 connections each. The main gain is robustness: one long
 outage, such as a sleeping laptop, defeats the CV rule. The simple rule is better
 when very high jitter is combined with missed check-ins.
 
-An earlier version scanned bands only up to `r = 2` and caught 19% of beacons at
-80% jitter. Adding wider bands fixed that; the table uses new random seeds.
+The table is for version 2. Version 1 did better on two rows, 80% jitter with
+10% missed (84.6%) and with 20% missed (39.7%), partly because it ignored the
+minimum gap its own processing creates.
 
 ## Limitations
 
 - **Too many alerts for real use.** Regular does not mean malicious: update
   checks, NTP and monitoring agents beacon too. See the real-traffic results.
-- **One gap length only.** Implants that make several connections per cycle can
-  be missed, as happened above.
+- Reported cycles may be a multiple of the true one when check-ins are skipped.
 - The synthetic figures come from simple timing models and did not predict
   performance on a real network.
 - C2 inside one long-lived connection is invisible, because only connection

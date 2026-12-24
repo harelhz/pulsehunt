@@ -50,26 +50,37 @@ def main(argv: list[str] | None = None) -> int:
 
 def to_dict(alert: Alert) -> dict:
     data = asdict(alert)
-    data["rhythm"]["coverage"] = alert.rhythm.coverage
+    if alert.rhythm:
+        data["rhythm"]["coverage"] = alert.rhythm.coverage
+    data["log10_p"] = alert.log10_p
     data["attack_tactic"] = ATTACK_TACTIC
     return data
 
 
 def explain(alert: Alert) -> str:
-    rhythm = alert.rhythm
     first, last = (
         datetime.fromtimestamp(t, UTC).strftime("%Y-%m-%d %H:%M:%S")
         for t in (alert.first, alert.last)
     )
     others = alert.clients - 1
     shared = "no other host uses it" if not others else f"{others} other host(s) use it"
+    timing = []
+    if rhythm := alert.rhythm:
+        timing += [
+            f"  rhythm    every ~{rhythm.period:.1f}s "
+            f"({rhythm.low:.1f}-{rhythm.high:.1f}s)",
+            f"  coverage  {rhythm.hits} of {rhythm.gaps} gaps "
+            f"({rhythm.coverage:.0%}) fall in that band",
+        ]
+    if cycle := alert.cycle:
+        timing.append(
+            f"  cycle     repeats every {cycle.period:.1f}s: "
+            f"{cycle.support:.0%} of check-ins have an echo one cycle later"
+        )
     return "\n".join((
         f"[BEACON] {alert.channel}",
-        f"  rhythm    every ~{rhythm.period:.1f}s "
-        f"({rhythm.low:.1f}-{rhythm.high:.1f}s)",
-        f"  coverage  {rhythm.hits} of {rhythm.gaps} gaps "
-        f"({rhythm.coverage:.0%}) fall in that band",
-        f"  chance    p = 10^{rhythm.log10_p:.0f} if connections were random",
+        *timing,
+        f"  chance    p = 10^{alert.log10_p:.0f} if connections were random",
         f"  payload   {alert.size_consistency:.0%} of connections send "
         f"about {alert.typical_sent:.0f} bytes",
         f"  service   {shared} in this capture",

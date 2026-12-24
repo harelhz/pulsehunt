@@ -1,4 +1,4 @@
-from pulsehunt.capture import ACK, FIN, SYN, TCP, UDP, Packet
+from pulsehunt.capture import ACK, FIN, RST, SYN, TCP, UDP, Packet
 from pulsehunt.flows import build_flows
 
 
@@ -15,6 +15,11 @@ def test_counts_both_directions_as_one_flow():
 
 def test_syn_retransmission_is_not_a_new_flow():
     assert len(build_flows([tcp(0, SYN), tcp(1, SYN), tcp(3, SYN)])) == 1
+
+
+def test_retry_after_a_refusal_is_not_a_new_flow():
+    refused = Packet(1, "s", "c", 443, 5000, TCP, 0, RST | ACK, 0)
+    assert len(build_flows([tcp(0, SYN), refused, tcp(2, SYN)])) == 1
 
 
 def test_port_reuse_after_close_is_a_new_flow():

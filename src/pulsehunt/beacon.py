@@ -21,7 +21,10 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from statistics import median
 
-from .flows import Channel, Flow, clients_per_service, group_conversations
+from .capture import UDP
+from .cycle import Cycle, find_cycle
+from .flows import IDLE_TIMEOUT, Channel, Flow, clients_per_service, group_conversations
+from .stats import log_binomial_tail
 
 # Upper/lower edge of the band. Jitter j needs a ratio of 1 / (1 - j), so 2.0
 # corresponds to 50% sleep jitter and 5.0 to 80%.
@@ -53,13 +56,19 @@ class Rhythm:
 @dataclass(frozen=True, slots=True)
 class Alert:
     channel: Channel
-    rhythm: Rhythm
+    rhythm: Rhythm | None  # one steady gap
+    cycle: Cycle | None  # a repeating pattern; at least one of the two is set
     events: int
     first: float
     last: float
     size_consistency: float  # share of connections sending a near-median size
     typical_sent: float
     clients: int  # hosts in the capture that use the same service
+
+    @property
+    def log10_p(self) -> float:
+        """The stronger of the two pieces of timing evidence."""
+        return min(found.log10_p for found in (self.rhythm, self.cycle) if found)
 
 
 def merge_bursts(times: Iterable[float], burst_gap: float) -> list[float]:
@@ -74,13 +83,20 @@ def merge_bursts(times: Iterable[float], burst_gap: float) -> list[float]:
 
 
 def find_rhythm(
-    times: Sequence[float], settings: Settings = Settings()
+    times: Sequence[float], settings: Settings = Settings(), floor: float = 0.0
 ) -> Rhythm | None:
-    """Return the most surprising band among those with enough coverage."""
+    """Return the most surprising band among those with enough coverage.
+
+    `floor` is the shortest gap our own processing lets through. Random traffic
+    then has gaps of floor plus an exponential, which looks far more regular
+    than a plain exponential, so the null model has to include it.
+    """
     gaps = sorted(b - a for a, b in zip(times, times[1:]) if b > a)
     if len(gaps) < 3:
         return None
-    count, mean = len(gaps), sum(gaps) / len(gaps)
+    count, mean = len(gaps), sum(gaps) / len(gaps) - floor
+    if gaps[0] < floor or mean <= 0:
+        raise ValueError("gaps must be longer than the floor")
     trials = count * len(BAND_RATIOS)
     best: Rhythm | None = None
     for ratio in BAND_RATIOS:
@@ -92,30 +108,14 @@ def find_rhythm(
             hits = end - start
             if hits < 3 or hits / count < settings.min_coverage:
                 continue
-            chance = math.exp(-low / mean) - math.exp(-high / mean)
+            chance = math.exp((floor - low) / mean) - math.exp((floor - high) / mean)
             # The band is anchored on one gap, so that gap is not evidence.
-            log_p = _log_binomial_tail(hits - 1, count - 1, chance)
+            log_p = log_binomial_tail(hits - 1, count - 1, chance)
             log10_p = min(0.0, (log_p + math.log(trials)) / math.log(10))
             if best is None or log10_p < best.log10_p:
                 period = median(gaps[start:end])
                 best = Rhythm(period, low, gaps[end - 1], hits, count, log10_p)
     return best
-
-
-def _log_binomial_tail(k: int, n: int, p: float) -> float:
-    """log P(X >= k) for X ~ Binomial(n, p), stable for tiny probabilities."""
-    if k <= 0 or p >= 1.0:
-        return 0.0
-    if p <= 0.0:
-        return -math.inf
-    log_p, log_q = math.log(p), math.log1p(-p)
-    terms = [
-        math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1)
-        + i * log_p + (n - i) * log_q
-        for i in range(k, n + 1)
-    ]
-    peak = max(terms)
-    return min(0.0, peak + math.log(math.fsum(math.exp(t - peak) for t in terms)))
 
 
 def is_beacon(rhythm: Rhythm | None, settings: Settings) -> bool:
@@ -127,24 +127,36 @@ def is_beacon(rhythm: Rhythm | None, settings: Settings) -> bool:
     )
 
 
+def find_timing(
+    events: Sequence[float], proto: int, settings: Settings = Settings()
+) -> tuple[Rhythm | None, Cycle | None]:
+    """Return the convincing timing evidence in burst-merged events, if any."""
+    if len(events) < settings.min_events:
+        return None, None
+    floor = settings.burst_gap
+    if proto == UDP and min(b - a for a, b in zip(events, events[1:])) > IDLE_TIMEOUT[UDP]:
+        # UDP has no handshake, so silence is what separates its connections.
+        floor = IDLE_TIMEOUT[UDP]
+    rhythm = find_rhythm(events, settings, floor)
+    return rhythm if is_beacon(rhythm, settings) else None, find_cycle(events)
+
+
 def detect(flows: Sequence[Flow], settings: Settings = Settings()) -> list[Alert]:
     """Return beaconing channels, strongest timing evidence first."""
     clients = clients_per_service(flows)
     alerts = []
     for conversation in group_conversations(flows):
         events = merge_bursts((f.start for f in conversation.flows), settings.burst_gap)
-        if len(events) < settings.min_events:
-            continue
-        rhythm = find_rhythm(events, settings)
-        if not is_beacon(rhythm, settings):
-            continue
         channel = conversation.channel
+        rhythm, cycle = find_timing(events, channel.proto, settings)
+        if rhythm is None and cycle is None:
+            continue
         sizes = [f.sent for f in conversation.flows]
         typical = median(sizes)
         near = sum(abs(size - typical) <= max(16, 0.1 * typical) for size in sizes)
         alerts.append(Alert(
-            channel, rhythm, len(events), events[0], events[-1],
+            channel, rhythm, cycle, len(events), events[0], events[-1],
             near / len(sizes), typical,
             clients[channel.dst, channel.dport, channel.proto],
         ))
-    return sorted(alerts, key=lambda a: a.rhythm.log10_p)
+    return sorted(alerts, key=lambda a: a.log10_p)
