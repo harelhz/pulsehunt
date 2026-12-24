@@ -99,6 +99,46 @@ seeing these answers. A fair score needs a capture it has never seen.
   turns shows as 1,200 s.
 - The two normal-host alerts from bursts under a minute are gone.
 
+## Version 2 on a new capture
+
+The detector and the [scoring rules](ctu6-protocol.md) were published in commit
+`d9164a1` before this capture was downloaded. It was scored once.
+[CTU-13 scenario 6](https://mcfp.felk.cvut.cz/publicDatasets/CTU-Malware-Capture-Botnet-47/):
+2 hours, 38.7 million packets, one machine infected with DonBot.
+
+**Main test: passed.** `147.32.84.165 -> 91.212.135.158:5678` was flagged on the
+whole capture (181 check-ins, about every 33 s) and in all five 30-minute windows.
+
+**This does not show that cycle detection helps.** Version 1 and the simple CV
+rule flagged the channel too, and version 2 found it with version 1's gap test,
+not with the new cycle test.
+
+**False alarms: failed.** 10 of 18 channels on known-normal computers were
+flagged. The rules set 13 of 34 or a larger share as failure.
+
+| Role | Channels | Version 1 | Version 2 | CV rule |
+|---|---:|---:|---:|---:|
+| Infected host | 48 | 5 | 5 | 3 |
+| Normal hosts | 18 | 10 | 10 | 5 |
+| Normal, less reliable | 1 | 0 | 0 | 0 |
+| Unlabelled | 6,557 | 3,191 | 2,243 | 3,969 |
+| **Total alerts** | | **3,206** | **2,258** | **3,977** |
+
+Channel counts are version 2's. Version 2 raised 30% fewer alerts than version 1.
+
+| Role, 30-minute windows | Windows | Version 2 | CV rule |
+|---|---:|---:|---:|
+| Infected host | 76 | 10 | 11 |
+| Normal hosts | 43 | 14 | 13 |
+| Unlabelled | 7,950 | 1,308 | 5,447 |
+
+- Other alerts on the infected host: three mail servers on port 25
+  (200.142.128.51, 200.142.128.100, 180.222.96.138) and DNS to 147.32.80.9.
+- No other endpoint labelled as C2 had 10 check-ins.
+- Eight of the ten normal-host alerts are on one computer, 147.32.84.170. Most of
+  the ten are steady polling or DNS. Three are clusters of connections about 3 s
+  apart within 18 minutes.
+
 ## Results on synthetic timing
 
 `python3 benchmarks/timing.py` compares Pulsehunt with a simple rule that flags

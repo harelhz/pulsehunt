@@ -44,24 +44,27 @@ The core is two short files: [beacon.py](src/pulsehunt/beacon.py) for steady wai
 
 ## Tested on real malware
 
-I ran it on 16 hours of university traffic, 50.8 million packets, with one
-infected computer inside. I [fixed the scoring rules](docs/ctu13-protocol.md)
-before the run.
+Two recordings of a university network, each with one infected computer inside.
+The scoring rules were fixed before each run.
 
-- **Version 1 failed the main test.** The malware in the chart connects twice per
-  cycle, and version 1 looked for a single wait. It caught 1 of 4 labelled
-  control channels.
-- **Version 2 finds it**, as a cycle of exactly 300 seconds, and catches 3 of 4.
-  It was built knowing the answer, so this is progress, not proof.
-- **It still raises too many alerts.** 13 of 34 channels on known-normal
-  computers are flagged, because normal software keeps schedules too.
+| | First capture | New capture |
+|---|---|---|
+| Malware | Virut | DonBot |
+| Traffic | 16 hours, 50.8M packets | 2 hours, 38.7M packets |
+| Main control server, version 1 | missed | **found** |
+| Main control server, version 2 | **found**, but built knowing the answer | **found**, [rules published first](docs/ctu6-protocol.md) |
+| Known-normal channels flagged by version 2 | 13 of 34 | 10 of 18 |
+
+- **What works:** it finds real control channels, including one that connects
+  twice per cycle.
+- **What does not:** far too many false alarms. Normal software keeps schedules
+  too, and timing alone cannot tell them apart.
 
 [Full results, including simulated traffic and limitations](docs/results.md)
 
 ## Next
 
-1. Test version 2 on a capture it has never seen, with rules published first.
-2. Rank alerts by context, such as how rare a destination is.
+Rank alerts by context, such as how rare a destination is, to cut false alarms.
 
 ## Credits
 
