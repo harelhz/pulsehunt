@@ -68,7 +68,7 @@ had enough check-ins to test. Pulsehunt flagged one, the CV rule none:
 The one detection was narrow: 71% coverage against a 70% threshold, from a
 rhythm that covers only its last 18 minutes.
 
-Reproduce with `benchmarks/ctu13.py` at commit `4ad9834`, after unpacking the capture and converting
+Reproduce with `benchmarks/ctu13.py` as it was at commit `4ad9834`, after unpacking the capture and converting
 it with `editcap -F pcap`. Data: Garcia, Sebastian. Malware Capture Facility
 Project. Retrieved from https://stratosphereips.org
 

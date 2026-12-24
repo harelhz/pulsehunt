@@ -1,6 +1,8 @@
-"""Score Pulsehunt on an unpacked CTU-13 scenario 13 pcap.
+"""Score Pulsehunt on an unpacked CTU-13 pcap (scenario 13 or 6).
 
-See docs/ctu13-protocol.md. Packets are divided among processes by address pair,
+Usage: ctu13.py SCENARIO CLASSIC_PCAP [OUTPUT_JSON]
+
+The rules are in docs/ctu13-protocol.md and docs/ctu6-protocol.md. Packets are divided among processes by address pair,
 so every channel is analysed whole and results match a single-process run.
 """
 
@@ -20,8 +22,12 @@ from pulsehunt.cli import to_dict
 from pulsehunt.flows import build_flows, group_conversations
 
 WORKERS = min(10, max(1, (os.cpu_count() or 2) - 4))
-SETTINGS, CV_CUTOFF, WINDOW = Settings(), 0.64, 7200
-C2 = "147.32.84.165 -> 173.192.170.88:80/tcp"
+SETTINGS, CV_CUTOFF = Settings(), 0.64
+# Scenario: main C2 channel and window length in seconds
+SCENARIOS = {
+    "13": ("147.32.84.165 -> 173.192.170.88:80/tcp", 7200),
+    "6": ("147.32.84.165 -> 91.212.135.158:5678/tcp", 1800),
+}
 ROLES = {"147.32.84.165": "infected"}
 ROLES |= dict.fromkeys(("147.32.84.170", "147.32.84.134", "147.32.84.164"), "normal")
 ROLES |= dict.fromkeys(("147.32.87.36", "147.32.80.9", "147.32.87.11"), "normal (less reliable)")
@@ -66,7 +72,7 @@ def cv_flags(events):
 
 
 def analyse(job):
-    path, part, origin = job
+    path, part, origin, window = job
     stats = Counter()
     flows = build_flows(packets(path, part, stats))
     stats["flows"] = len(flows)
@@ -80,7 +86,7 @@ def analyse(job):
             continue
         windows = defaultdict(list)
         for time in events:
-            windows[int((time - origin) // WINDOW)].append(time)
+            windows[int((time - origin) // window)].append(time)
         tested = {w: t for w, t in windows.items() if len(t) >= SETTINGS.min_events}
         channels.append({
             "name": str(conversation.channel),
@@ -94,13 +100,16 @@ def analyse(job):
 
 
 def main():
-    path = sys.argv[1]
+    if len(sys.argv) not in (3, 4) or sys.argv[1] not in SCENARIOS:
+        raise SystemExit(__doc__)
+    c2, window = SCENARIOS[sys.argv[1]]
+    path = sys.argv[2]
     with open(path, "rb") as f:
         f.seek(24)
         origin = struct.unpack("<I", f.read(4))[0]
     stats, channels, alerts, clients = Counter(), [], {}, defaultdict(set)
     with ProcessPoolExecutor(WORKERS) as pool:
-        for s, c, a, k in pool.map(analyse, [(path, i, origin) for i in range(WORKERS)]):
+        for s, c, a, k in pool.map(analyse, [(path, i, origin, window) for i in range(WORKERS)]):
             stats["decoded"] += s["decoded"]
             stats["flows"] += s["flows"]
             stats["records"], stats["trailing_bytes"] = s["records"], s["trailing_bytes"]
@@ -113,7 +122,7 @@ def main():
         alert["clients"] = len(clients[ch["dst"], ch["dport"], ch["proto"]])
 
     print(json.dumps(stats))
-    print("\n| Role | Channels | Pulsehunt | CV rule | 2h windows | Pulsehunt | CV rule |")
+    print("\n| Role | Channels | Pulsehunt | CV rule | Windows | Pulsehunt | CV rule |")
     print("|---|---:|---:|---:|---:|---:|---:|")
     for role in ("infected", "normal", "normal (less reliable)", "unlabelled"):
         rows = [c for c in channels if c["role"] == role]
@@ -121,12 +130,12 @@ def main():
         print(f"| {role} | {len(rows)} | {sum(c['name'] in alerts for c in rows)} | "
               f"{sum(c['cv_flag'] for c in rows)} | {len(win)} | "
               f"{sum(w[0] for w in win)} | {sum(w[1] for w in win)} |")
-    print(f"\nPrimary: {C2} flagged = {C2 in alerts}")
+    print(f"\nPrimary: {c2} flagged = {c2 in alerts}")
     for c in channels:
-        if c["name"] == C2:
+        if c["name"] == c2:
             print(f"  {len(c['times'])} check-ins, CV rule = {c['cv_flag']}, windows = {c['windows']}")
-    if len(sys.argv) > 2:
-        with open(sys.argv[2], "w") as f:
+    if len(sys.argv) > 3:
+        with open(sys.argv[3], "w") as f:
             json.dump({"stats": stats, "alerts": alerts, "channels": channels}, f)
 
 
