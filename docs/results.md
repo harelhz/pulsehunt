@@ -19,14 +19,23 @@ window. The CV rule missed it too.
 | Unlabelled | 24,812 | 6,913 | 7,489 |
 
 **Why it missed.** The implant works in 300-second cycles but often connects
-twice per cycle, so gaps alternate between roughly 37 and 263 seconds. No single
+twice per cycle, so gaps alternate between roughly 35 and 263 seconds. No single
 band holds 70% of them. The synthetic models never included this pattern.
 
-**Why it over-alerts.** The flagged channels on normal hosts include DNS and
-fixed 30-second, 5-minute, 10-minute and hourly polling. Their timing really is
-regular, so a stricter timing test would not remove them. Of the unlabelled
-alerts, 4,209 are clients of a single UDP service. Unlabelled means unexplained,
-not benign.
+**Why it over-alerts.** Two causes, on the 15 flagged normal channels:
+
+- Five are steady polling, every 31 seconds, 5 minutes or hour. Only context,
+  not timing, can tell them from malware.
+- Ten pass only because the detector accepts wide bands (upper edge 2 to 5 times
+  the lower). They include DNS, 10-minute polling that skips turns, and two
+  bursts lasting under a minute, because there is no minimum duration.
+
+Of the unlabelled alerts, 4,209 are clients of a single UDP service. Unlabelled
+means unexplained, not benign.
+
+**How far to trust this.** It was not a blind test: parts of the dataset's logs
+were read while choosing the capture. 13 of the 15 flagged normal channels
+belong to one computer, so 15 of 34 is not a general false-alarm rate.
 
 **Checked after the run.** The dataset's rules label four channels as C2 that
 had enough check-ins to test. Pulsehunt flagged one, the CV rule none:
@@ -37,6 +46,9 @@ had enough check-ins to test. Pulsehunt flagged one, the CV rule none:
 | 91.220.0.52:80 | 50 | flagged, every ~30 s |
 | 60.190.223.75:888 | 26 | missed |
 | 94.63.150.63:80 | 15 | missed |
+
+The one detection was narrow: 71% coverage against a 70% threshold, from a
+rhythm that covers only its last 18 minutes.
 
 Reproduce with `benchmarks/ctu13.py`, after unpacking the capture and converting
 it with `editcap -F pcap`. Data: Garcia, Sebastian. Malware Capture Facility

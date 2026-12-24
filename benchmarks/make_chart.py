@@ -26,7 +26,7 @@ out = [
     f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" role="img" '
     'font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">',
     "<title>Waiting time between malware connections over 14 hours, forming two bands "
-    "near 37 and 263 seconds</title>",
+    "near 35 and 263 seconds</title>",
     f'<rect width="{W}" height="{H}" rx="8" fill="#ffffff"/>',
     f'<text x="24" y="34" font-size="18" font-weight="600" fill="{INK}">'
     "Malware has a heartbeat</text>",
@@ -42,9 +42,9 @@ out.append(f'<text x="{(LEFT + W - RIGHT) / 2}" y="{H - 12}" font-size="12" text
 for start, gap in gaps:
     out.append(f'<circle cx="{x((start - times[0]) / 3600):.1f}" cy="{y(gap):.1f}" r="4" '
                f'fill="{BLUE}" fill-opacity="0.65" stroke="#ffffff" stroke-width="0.75"/>')
-for value, label in ((263, "long wait, ~263 s"), (37, "short wait, ~37 s")):
+for value, label in ((263, "long wait, ~263 s"), (35, "short wait, ~35 s")):
     out.append(f'<text x="{W - RIGHT + 14}" y="{y(value) + 4:.1f}" font-size="13" fill="{INK}">{label}</text>')
-out.append(f'<text x="{W - RIGHT + 14}" y="{y(37) + 22:.1f}" font-size="12" fill="{MUTED}">together, 300 s</text>')
+out.append(f'<text x="{W - RIGHT + 14}" y="{y(35) + 22:.1f}" font-size="12" fill="{MUTED}">together, about 300 s</text>')
 out.append("</svg>")
 with open("docs/rhythm.svg", "w") as f:
     f.write("\n".join(out) + "\n")

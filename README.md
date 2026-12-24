@@ -50,8 +50,9 @@ before the run.
 - **It failed the main test.** The malware in the chart connects twice per
   cycle, and version 1 looks for a single wait.
 - **It caught 1 of 4** labelled control channels. A common simple rule caught none.
-- **It raises too many alerts.** Normal software is regular too: 15 of 34
-  channels on known-normal computers were flagged.
+- **It raises too many alerts.** 15 of 34 channels on known-normal computers
+  were flagged, mostly on one machine. Some normal software is just as regular;
+  the rest passed because version 1 accepts loose rhythms.
 
 [Full results, including simulated traffic and limitations](docs/results.md)
 
